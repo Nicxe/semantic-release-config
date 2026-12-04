@@ -36,8 +36,8 @@
   "overrides": {
     "tar": "^7.5.22",
     "undici": ">=7.29.0",
-    "npm": ">=11.18.0",
-    "cross-spawn": "^7.0.6",
+    "npm": "^11.21.3",
+    "cross-spawn": "^7.1.0",
     "brace-expansion": "^2.1.4",
     "picomatch": ">=4.0.4",
     "ip-address": "^10.3.1"
