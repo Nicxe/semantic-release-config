@@ -25,7 +25,7 @@ cleanup() {
 }
 trap cleanup EXIT
 tarball=$(npm pack --silent --ignore-scripts --pack-destination "$consumer")
-cp -R test "$consumer/"
+cp test/release-notes.test.cjs "$consumer/"
 cd "$consumer"
 echo '{"name":"example-consumer","private":true}' > package.json
 npm install --ignore-scripts --no-audit --no-fund "./$tarball" "semantic-release@$release" "${peers[@]}"
