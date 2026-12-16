@@ -1,14 +1,19 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
-async function generateNotes(commits) {
-  const config = require("../index.js")({
+const createConfig = require(process.env.TEST_PACKED_CONFIG
+  ? "@nicxe/semantic-release-config"
+  : "../index.js");
+
+async function generateNotes(commits, optionsOverride = {}) {
+  const config = createConfig({
     kind: "assets",
     assets: [{ path: "card.js" }],
     projectName: "F1 Sensor",
     repoSlug: "Nicxe/f1_sensor",
     f1Theme: true,
-    notifyIssues: false
+    notifyIssues: false,
+    ...optionsOverride
   });
   const [, options] = config.plugins.find(
     ([name]) => name === "@semantic-release/release-notes-generator"
@@ -115,4 +120,37 @@ test("renders filtered authors and contributors when the release workflow provid
     notes,
     /Thanks to \[@alice\]\(https:\/\/github\.com\/alice\) and \[@bob\]\(https:\/\/github\.com\/bob\) for contributing to this release\./
   );
+});
+
+test("uses a consumer's template and preserves Markdown and issue references", async (t) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "notes-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const templatePath = path.join(dir, "custom.hbs");
+  fs.writeFileSync(templatePath,
+    "{{projectName}} {{version}}\n{{#each commitGroups}}{{#each commits}}" +
+    "{{subject}}\n{{bodyIndented}}{{/each}}{{/each}}");
+  const notes = await generateNotes([
+    { hash: "custom", message: "fix: Keep A & B visible\n\nFixes #42" }
+  ], { templatePath });
+  assert.equal(notes.trim(), "F1 Sensor 1.1.0-beta.1\nKeep A & B visible\n  Fixes #42");
+});
+
+test("loads the integration plugins and keeps GitHub drafts separate from npm", async () => {
+  const config = createConfig({
+    componentDir: "custom_components/example",
+    manifestPath: "custom_components/example/manifest.json"
+  });
+  const plugins = new Map(config.plugins);
+  assert.equal(plugins.has("@semantic-release/npm"), false);
+  assert.equal(plugins.get("@semantic-release/github").draftRelease, true);
+  assert.match(plugins.get("@semantic-release/exec").prepareCmd, /example\.zip/);
+  for (const [name] of config.plugins) await import(name);
+  const { analyzeCommits } = await import("@semantic-release/commit-analyzer");
+  const release = await analyzeCommits(plugins.get("@semantic-release/commit-analyzer"), {
+    cwd: process.cwd(), env: process.env, logger: console,
+    commits: [{ hash: "change", message: "feat: Support a new project" }]
+  });
+  assert.equal(release, "minor");
 });

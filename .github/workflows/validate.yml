@@ -17,7 +17,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22.23.3"
+          cache: npm
+      - run: bash scripts/test-consumer.sh 24
+      - run: bash scripts/test-consumer.sh 25
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.0"
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm test
+      - run: bash scripts/test-consumer.sh 26

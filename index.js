@@ -1,4 +1,5 @@
 const fs = require("fs");
+const Handlebars = require("handlebars");
 const path = require("path");
 
 const DEFAULT_SECTION_ORDER = [
@@ -235,7 +236,9 @@ module.exports = function createSemanticReleaseConfig(options = {}) {
             types: DEFAULT_RELEASE_NOTE_TYPES
           },
           writerOpts: {
+            // Writer 8 reads the source, while writer 9 calls a renderer.
             mainTemplate,
+            template: Handlebars.compile(mainTemplate, { noEscape: true }),
             finalizeContext: (context) => {
               const v = String(context?.version || "");
               context.prerelease = v.includes("-");
@@ -309,7 +312,7 @@ module.exports = function createSemanticReleaseConfig(options = {}) {
               const scope = String(transformed.scope || commit.scope || "").toLowerCase();
               let displaySubject = subject;
               if (rawType === "chore" && scope === "l10n") {
-                const language = translationLanguage(body);
+                const language = translationLanguage(body) || translationLanguage(footer);
                 if (language) {
                   displaySubject = `Update ${language} translation`;
                   detail = `Updated ${language} translation through Weblate.`;
