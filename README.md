@@ -2,30 +2,46 @@
 
 Shared semantic-release configuration for Nicxe repositories.
 
+## Compatibility
+
+Use Node.js 26.13 or later for semantic-release 26. Keep the plugins aligned
+with the release engine. The packed consumer tests cover both sets.
+
+| semantic-release | Analyzer | Exec | GitHub | Notes generator | Conventional Commits preset |
+| --- | --- | --- | --- | --- | --- |
+| 24 and 25 | 13 | 7 | 12 | 14 | 9 |
+| 26 | 14 | 8 | 13 | 15 | 10 |
+
 ## Installation
 
+Install the release tools as development dependencies in the consuming project.
+
 ```bash
-npm install --save-dev @nicxe/semantic-release-config
+npm install --save-dev @nicxe/semantic-release-config@^1.6.0 semantic-release@26 \
+  @semantic-release/core@1 @semantic-release/commit-analyzer@14 \
+  @semantic-release/exec@8 @semantic-release/github@13 \
+  @semantic-release/release-notes-generator@15 conventional-changelog-conventionalcommits@10
 ```
 
 ## Usage
 
-Create a `release.config.js` file in your project root:
+Call the configuration factory in `release.config.cjs` with the paths for your integration.
 
 ```javascript
-module.exports = {
-  extends: '@nicxe/semantic-release-config',
-};
+module.exports = require("@nicxe/semantic-release-config")({
+  componentDir: "custom_components/example",
+  manifestPath: "custom_components/example/manifest.json",
+  projectName: "Example",
+  repoSlug: "owner/example"
+});
 ```
 
-## What's included
+The factory prepares a ZIP and creates GitHub drafts by default. For an asset
+project, pass `kind: "assets"` and an `assets` array instead of integration
+paths. Only the release workflow of this configuration package publishes to npm.
 
-This configuration includes
-
-- **@semantic-release/commit-analyzer** - Analyzes commits to determine version bump
-- **@semantic-release/release-notes-generator** - Generates release notes
-- **@semantic-release/npm** - Publishes to npm
-- **@semantic-release/github** - Creates GitHub releases
+Run `npm ci` and `npm test` with Node.js 26. Run `bash scripts/test-consumer.sh 26`
+to test the packed package. Use Node.js 22.23.3 for the 24 and 25 profiles.
 
 ## Commit message format
 
