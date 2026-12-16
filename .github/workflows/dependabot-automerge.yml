@@ -1,7 +1,7 @@
 name: Dependabot auto-merge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
 
 permissions:
@@ -11,28 +11,29 @@ permissions:
 jobs:
   automerge:
     if: >-
-      ${{
-        github.actor == 'dependabot[bot]' ||
-        github.actor == 'app/dependabot' ||
-        github.event.pull_request.user.login == 'dependabot[bot]' ||
-        github.event.pull_request.user.login == 'app/dependabot'
-      }}
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Dependabot metadata
         id: metadata
-        uses: dependabot/fetch-metadata@v2
+        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a # v2
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          skip-verification: true
+          github-token: ${{ github.token }}
 
-      - name: Merge Dependabot PR (auto if pending, direct if clean)
+      - name: Enable auto-merge for eligible updates
         if: |
           steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
           steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
           steps.metadata.outputs.update-type == 'security-update'
-        run: |
-          PR_URL="${{ github.event.pull_request.html_url }}"
-          gh pr merge --auto --squash "$PR_URL" || gh pr merge --squash "$PR_URL"
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.allow_auto_merge')
+          if [ "$enabled" != "true" ]; then
+            echo "Auto-merge is disabled for this repository. Leaving the PR for manual review."
+            exit 0
+          fi
+          gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
