@@ -154,3 +154,88 @@ test("loads the integration plugins and keeps GitHub drafts separate from npm", 
   });
   assert.equal(release, "minor");
 });
+
+test("mixed notes keep legacy prose, migration instructions and distinct issue and PR links", async () => {
+  const notes = await generateNotes([
+    { hash: "old", message: "feat: Add the schedule\n\nSee the next session." },
+    { hash: "new", message: "fix: Keep standings current\n\nFixes #12. Fixes #13." },
+    { hash: "direct", message: "fix: Keep the clock running" },
+    { hash: "migration", message: "feat!: Replace the card\n\nBREAKING CHANGE: Migrate the dashboard." },
+    { hash: "internal", message: "chore(deps): Update tooling" }
+  ], { compactNotes: {
+    hashes: new Set(["new", "direct", "migration", "internal"]),
+    credits: { new: { login: "Nicxe", pr: 34 }, direct: { login: "Nicxe" } },
+    languages: new Map()
+  } });
+  assert.match(notes, /- \*\*Add the schedule\*\*\n  See the next session\./);
+  assert.match(notes, /### 🐛 Bug fixes/);
+  assert.match(notes, /Keep standings current .*@Nicxe.*\/pull\/34.*\/issues\/12.*\/issues\/13/);
+  assert.match(notes, /Keep the clock running .*@Nicxe.*\n/);
+  assert.match(notes, /BREAKING CHANGE: Migrate the dashboard/);
+  assert.doesNotMatch(notes, /Update tooling/);
+});
+
+test("language additions are visible and updates are grouped by language and component", async t => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const cwd = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "notes-languages-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => require("node:child_process").execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  git("init", "-q");
+  git("config", "user.name", "Fixture");
+  git("config", "user.email", "fixture@example.invalid");
+  const write = (dir, code, value) => {
+    fs.mkdirSync(path.join(cwd, dir), { recursive: true });
+    fs.writeFileSync(path.join(cwd, dir, code + ".json"), JSON.stringify({ label: value }));
+  };
+  write("integration", "sv", "old");
+  write("card", "sv", "old");
+  write("integration", "fr", "old");
+  git("add", "integration", "card");
+  git("commit", "-qm", "Initial");
+  const since = git("rev-parse", "HEAD");
+  write("integration", "es", "new");
+  write("card", "es-ES", "new");
+  write("card", "fr", "new");
+  write("integration", "sv", "updated");
+  write("card", "sv", "updated");
+  git("add", "integration", "card");
+  git("commit", "-qm", "chore(l10n): update Swedish translation\n\nLanguage: Swedish");
+  const head = git("rev-parse", "HEAD");
+  const compactNotes = createConfig.prepareCompactNotes({
+    cwd, since, previous: since, head, locales: { Integration: "integration", Card: "card" }
+  });
+  const notes = await generateNotes([{ hash: head, message: git("show", "-s", "--format=%B") }], { compactNotes });
+  assert.match(notes, /🌍 \*\*Spanish\*\* is now available in Integration/);
+  assert.match(notes, /🇪🇸 \*\*European Spanish\*\* is now available in Card/);
+  assert.match(notes, /🌍 \*\*French\*\* is now available in Card/);
+  assert.match(notes, /<summary>Updated languages · 1<\/summary>[\s\S]*Swedish.*Integration and Card/);
+  assert.doesNotMatch(notes, /Updated Swedish translation through Weblate/);
+  assert.match(notes, /### 🌍 Translations[\s\S]*\*\*New languages\*\*[\s\S]*<summary>Updated languages/);
+  assert.equal(notes.match(/### 🌍 Translations/g).length, 1);
+});
+
+test("credits distinguish direct commits, delivery PRs and promotions, including API failure", () => {
+  const repo = "Nicxe/f1_sensor";
+  const hashes = ["a", "b", "c", "d"].map(char => char.repeat(40));
+  const delivery = {
+    merged_at: "2026-12-30", base: { ref: "dev", repo: { full_name: repo } },
+    user: { login: "Nicxe" }, head: { ref: "feature" }, number: 1160
+  };
+  const credits = createConfig.collectCredits({
+    repo, commits: hashes.map(hash => ({ hash })),
+    request: endpoint => {
+      const hash = endpoint.split("/")[4];
+      if (hash === hashes[3]) throw new Error("Offline");
+      if (!endpoint.endsWith("/pulls")) return { sha: hash, author: { login: "Nicxe" } };
+      if (hash === hashes[0]) return [delivery];
+      if (hash === hashes[1]) return [{ ...delivery, head: { ref: "beta" } }];
+      return [delivery, { ...delivery, number: 1161 }];
+    }
+  });
+  assert.deepEqual(credits, {
+    [hashes[0]]: { login: "Nicxe", pr: 1160 },
+    [hashes[1]]: { login: "Nicxe" },
+    [hashes[2]]: { login: "Nicxe" }
+  });
+});

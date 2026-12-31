@@ -1,3 +1,4 @@
+const { formatGroups, prepareCompactNotes, collectCredits } = require("./.release/compact-notes");
 const fs = require("fs");
 const Handlebars = require("handlebars");
 const path = require("path");
@@ -121,6 +122,7 @@ function quoteSh(value) {
  * @param {boolean} [options.f1Theme=false] - add the F1 Sensor race banner to release notes
  * @param {string} [options.templatePath] - path to a repo-local template to use instead
  * @param {boolean} [options.draftRelease=true] - create draft GitHub releases
+ * @param {object} [options.compactNotes] - opt-in metadata from prepareCompactNotes
  * @param {boolean} [options.notifyIssues=true] - run shared notify-issues script on success
  */
 module.exports = function createSemanticReleaseConfig(options = {}) {
@@ -135,6 +137,7 @@ module.exports = function createSemanticReleaseConfig(options = {}) {
     repoSlug,
     f1Theme = false,
     templatePath,
+    compactNotes,
     draftRelease = true,
     notifyIssues = true
   } = options;
@@ -253,6 +256,7 @@ module.exports = function createSemanticReleaseConfig(options = {}) {
               context.contributors = readContributors();
               context.contributorsText = contributorsText(context.contributors);
 
+              if (compactNotes) formatGroups(context, compactNotes);
               return context;
             },
             groupBy: "type",
@@ -313,12 +317,12 @@ module.exports = function createSemanticReleaseConfig(options = {}) {
               let displaySubject = subject;
               if (rawType === "chore" && scope === "l10n") {
                 const language = translationLanguage(body) || translationLanguage(footer);
-                if (language) {
+                if (language && !(compactNotes && /#\d+/.test(detail))) {
                   displaySubject = `Update ${language} translation`;
                   detail = `Updated ${language} translation through Weblate.`;
                 }
               }
-              const dedupeKey = [rawType, transformed.scope || commit.scope || "", displaySubject, detail]
+              const dedupeKey = [compactNotes?.hashes.has(commit.hash) ? "compact" : "legacy", rawType, transformed.scope || commit.scope || "", displaySubject, detail]
                 .join("\u0000");
               if (seenUserFacingChanges.has(dedupeKey)) {
                 return null;
@@ -369,3 +373,6 @@ module.exports = function createSemanticReleaseConfig(options = {}) {
     ]
   };
 };
+
+module.exports.prepareCompactNotes = prepareCompactNotes;
+module.exports.collectCredits = collectCredits;
